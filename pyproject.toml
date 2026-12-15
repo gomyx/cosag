@@ -1,0 +1,4 @@
+[project]
+name = "cosag"
+version = "0.1.0"
+description = "cosag - expose list for Dockerfiles, in Python"

@@ -1,20 +1,26 @@
 # cosag
 
-cosag: point it at your Dockerfiles, get a list of expose list findings, nothing more.
+A tiny Python checker: case collide for file paths, readable in one sitting.
 
-cosag - expose list for Dockerfiles, in Python
+Case collide checks for file paths (python, single file, no dependencies)
 
-## More docs
+## Documentation
 
 - [Usage](./USAGE.md)
 - [Design](./DESIGN.md)
-- [Releases](https://github.com/gomyx/cosag/releases)
-- [Wiki](https://github.com/gomyx/cosag/wiki)
 
-## Running it
+## Setup
 
 ```sh
-python -m cosag sample.docker
+pip install git+https://github.com/gomyx/cosag
+```
+
+Zero dependencies; requires Python 3.10 or newer.
+
+## Quick start
+
+```sh
+python -m cosag sample.path
 ```
 
 From code:
@@ -22,80 +28,74 @@ From code:
 ```python
 from main import run
 
-code = run(["--format ndjson", "sample.docker"])
+code = run(["--json", "sample.path"])
 raise SystemExit(code)
 ```
 
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
 
-## Motivation
-
-It is easy to assume this is solved. It is not: ADD auto-extracts local tar archives while COPY does not, while shell-form CMD runs under /bin/sh -c and does not receive signals directly.
-
-## Getting it
-
-```sh
-pip install git+https://github.com/gomyx/cosag
-```
-
-Single file, standard library only. Works on Python 3.10 or newer.
-
-## What it catches
-
-- Build arguments declared before FROM are only visible to FROM lines.
-- The latest tag is mutable and breaks reproducible builds.
-- A .dockerignore file controls what reaches the build context.
-- Each RUN line creates a layer, so cleanup in a later line does not shrink the image.
-
-## Flags
+## Command-line options
 
 | Option | Effect |
 |---|---|
-| `--fail-fast` | stop at the first finding |
-| `-` | read from stdin |
-| `--write` | save a repaired copy as <input>.fixed |
+| `--first N` | check only the first N paths |
+| `--no-output` | only the exit status matters |
+| `--apply` | write fixes to a new file |
 
-## Known gaps
+## The problem
 
-Speed is secondary to correct, repeatable results.
+Case-insensitive file systems make Readme.md and README.md collide. That alone justifies a check. Add the fact that reserved names like CON and NUL cannot be files on Windows.
 
-## Questions
+## Checks
 
-**Is the ordering deterministic?**
-Findings are ordered by position, then by rule name.
+- Symlinks can make two different paths point to one file.
+- Unicode file names may be stored in NFC or NFD depending on the OS.
+- Windows accepts both slashes but some APIs only one.
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+## Common questions
 
-**How big can inputs be?**
-Inputs are processed instruction by instruction, so size is bounded by disk, not memory.
+**Large inputs?**
+It reads paths incrementally, so memory use stays low.
+
+**CI friendly?**
+Yes; exit status plus optional JSON.
+
+**Does it touch the original file paths?**
+Never. Fixes, if requested, go to a new file.
+
+**Same input, same output?**
+Yes, byte for byte.
 
 
-## Helping out
+## Reporting issues
 
-Patches with a fixture are easy to merge.
+Pull requests should add a test that fails before the fix.
 
-## Notes on Dockerfiles
+## Reference
 
-ADD auto-extracts local tar archives while COPY does not. Shell-form CMD runs under /bin/sh -c and does not receive signals directly. Build arguments declared before FROM are only visible to FROM lines. The latest tag is mutable and breaks reproducible builds. A .dockerignore file controls what reaches the build context. Each RUN line creates a layer, so cleanup in a later line does not shrink the image.
+Case-insensitive file systems make Readme.md and README.md collide. Reserved names like CON and NUL cannot be files on Windows. Symlinks can make two different paths point to one file. Unicode file names may be stored in NFC or NFD depending on the OS. Windows accepts both slashes but some APIs only one. Path length limits differ between systems and APIs.
 
-## Sample output
+## Example run
 
 ```
-cosag [pass] instruction #1: ADD auto-extracts local tar archives while COPY does not
-cosag [pass] instruction #2: shell-form CMD runs under /bin/sh -c and does not receive si
-cosag [repair] instruction #3: build arguments declared before FROM are only visible to FRO
-cosag [repair] instruction #4: the latest tag is mutable and breaks reproducible builds
+[WARN] cosag path=1 case-insensitive file systems make Readme.md and README.md c
+[OK] cosag path=2 reserved names like CON and NUL cannot be files on Windows
+[WARN] cosag path=3 symlinks can make two different paths point to one file
+[FIXABLE] cosag path=4 Unicode file names may be stored in NFC or NFD depending on 
+[FIXABLE] cosag path=5 Windows accepts both slashes but some APIs only one
+[WARN] cosag path=6 path length limits differ between systems and APIs
+[OK] cosag path=7 case-insensitive file systems make Readme.md and README.md c
+[OK] cosag path=8 reserved names like CON and NUL cannot be files on Windows
 ```
 
-## Tests
+## How it is tested
 
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
+Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
 
-## Choices made
+## Principles
 
-Findings go to stdout, diagnostics to stderr. Ambiguity is reported, never guessed. Output is ordered and reproducible.
+Everything is a command-line option. Results on stdout, errors on stderr. Stable ordering of results.
 
-## History
+## Releases
 
-- main: work in progress.
+- No release yet.
